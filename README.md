@@ -8,6 +8,24 @@
 Google Drive และไม่มีพาธเครื่องส่วนตัว — ทุกค่าที่เป็นความลับถูกแทนด้วย
 ค่าตัวอย่างที่คุณแก้เองใน `config.yaml`
 
+![AI-Bridge Coordinator — ปกโปรเจกต์](assets/media/facebook-cover-banner.png)
+
+## องค์ประกอบระบบ
+
+ระบบแบ่งเป็นสองฝั่งที่ทำงานคู่กันผ่านคลังโน้ต Obsidian:
+
+**ฝั่งสั่งงานบนคลาวด์ — AiPASS** อ่านบริบทโน้ต วางแผน และออกใบงาน
+
+![AiPASS](assets/media/aipass-logo.jpg)
+
+**ฝั่งลงมือที่คอมบ้าน — OpenCode** รับใบงานไปแก้ไฟล์ เขียนโค้ด และรันเทสต์จริง
+
+![OpenCode](assets/media/opencode-logo.png)
+
+ภาพรวมการไหลของงานทั้งระบบ:
+
+![AI-Bridge ภาพรวมการทำงาน](assets/media/ai-bridge-cartoon-3d.jpg)
+
 ## ภาพรวมการทำงาน
 
 ```
