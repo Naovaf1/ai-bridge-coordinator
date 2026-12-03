@@ -29,6 +29,27 @@ Obsidian note ──► inbox ──► คัดกรองความลั�
    ที่ `max_parallel`
 6. **เก็บผล** — ผลลัพธ์ถูกเขียนลง `outbox/` เพื่อดึงกลับ
 
+## ตัวอย่างการใช้งานจริง
+
+ภาพจากงานจริง — งานย่อยรันบน Paseo ผ่านสะพาน AiPASS แล้วผลกลับเข้าคลัง
+(ข้อมูลส่วนตัว เช่น ชื่อเครื่อง พาธ และรหัสทั้งหมดถูกครอป/เบลอออกแล้ว)
+
+**ตั้งค่าตัวทำบนมือถือ** — Paseo แสดงโมเดล, ระดับThinking, โหมด Build และสวิตช์ Auto Accept
+
+![Paseo agent settings](assets/media/paseo-agent-settings.webp)
+
+**งานย่อยหลายเลน** — แต่ละงานย่อยมี workspace/แท็บของตัวเอง ตรวจสถานะได้จากมือถือ
+
+![Paseo workspace tabs](assets/media/paseo-workspace-tabs.webp)
+
+**ใช้งานจริงบนแท็บเล็ต** — สั่ง AiPASS ทำงานแล้วดูผลผ่านเบราว์เซอร์
+
+![Tablet with AiPASS](assets/media/tablet-aipass-demo.webp)
+
+**พรีวิวการทำงาน (ย่อจากคลิปจริง)**
+
+![AI-Bridge demo preview](assets/media/ai-bridge-demo-preview.gif)
+
 ## ความต้องการของระบบ
 
 - Python 3.9 ขึ้นไป (ใช้เฉพาะ standard library ไม่ต้องติดตั้งแพ็กเกจเพิ่ม)
