@@ -1,0 +1,31 @@
+# AI-Bridge Coordinator — ตัวอย่างการตั้งค่า
+# คัดลอกไฟล์นี้เป็น config.yaml แล้วแก้ค่าตามเครื่องของคุณ
+# ห้ามใส่รหัสจริง/อีเมลจริง/โฟลเดอร์ Google Drive จริงลงในไฟล์นี้
+
+# โฟลเดอร์รากของสะพาน (relative ต่อ repo หรือ absolute ก็ได้)
+bridge_root: ./AI-Bridge
+
+# โฟลเดอร์ย่อยตามลำดับการทำงาน
+inbox_dir: inbox       # งานใหม่ที่ถูกคัดเข้ามา
+working_dir: working   # งานที่กำลังรัน
+approve_dir: approve   # งานที่รอผู้ใช้กดอนุมัติ
+outbox_dir: outbox     # ผลงานที่จะถูกดึงกลับ
+done_dir: done         # งานที่จบหรือถูกปฏิเสธ
+
+# ค่าเวลาและจำนวนงานขนาน
+poll_seconds: 20
+round_minutes: 25
+max_wall_minutes: 90
+max_parallel: 2
+
+# ต้องรอผู้ใช้กดอนุมัติก่อนรันทุกครั้งหรือไม่
+approve_required: true
+
+# คำสั่งรันงาน (ใช้ {task_file} แทนพาธไฟล์งาน) — ตัวอย่างเท่านั้น
+worker_command: "python worker.py --task {task_file}"
+
+# โมเดลที่ใช้เป็นตัวทำ (ใส่ชื่อโมเดลฟรีที่คุณมีสิทธิ์)
+model: example-free-model
+
+# ช่องทางแจ้งเตือน: none | file | webhook
+notify_channel: none
