@@ -64,9 +64,11 @@ Obsidian note ──► inbox ──► คัดกรองความลั�
 
 ![Tablet with AiPASS](assets/media/tablet-aipass-demo.webp)
 
-**พรีวิวการทำงาน (ย่อจากคลิปจริง)**
+**พรีวิวการทำงาน — ช่วงกดอนุมัติและยืนยันใบงานจริง (ย่อจากคลิปจริง)**
 
 ![AI-Bridge demo preview](assets/media/ai-bridge-demo-preview.gif)
+
+▶️ [ดูคลิปเต็มความชัดสูง (MP4)](assets/media/VID_20261203_060914_879.mp4)
 
 ## ความต้องการของระบบ
 
