@@ -147,10 +147,10 @@ def db_path_for(vault: Path | str) -> Path:
 def iter_markdown(vault: Path | str):
     """Yield every indexable .md path (hidden folders and sync-conflicts skipped)."""
     vault = Path(vault)
-    for root in ROOTS:
-        base = vault / root
-        if not base.is_dir():
-            continue
+    bases = [vault / root for root in ROOTS if (vault / root).is_dir()]
+    if not bases:  # plain folder (e.g. cloned repo): index every .md under it
+        bases = [vault]
+    for base in bases:
         for dirpath, dirnames, filenames in os.walk(base):
             dirnames[:] = [d for d in dirnames if not d.startswith(".")]
             for name in filenames:

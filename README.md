@@ -222,9 +222,9 @@ python scripts/ai_bridge_coordinator.py --once
 python -m pytest tests -q
 ```
 
-## สกิลประสานงาน (v3.2)
+## สกิลประสานงาน (v3.3)
 
-ดู `skills/aipass-bridge-coordinator/SKILL.md` (เวอร์ชัน **3.2**) สำหรับวิธีใช้เป็น
+ดู `skills/aipass-bridge-coordinator/SKILL.md` (เวอร์ชัน **3.3**) สำหรับวิธีใช้เป็น
 สกิลของ AI — สรุปหลักในรุ่นนี้:
 
 - **อ่านเฉพาะบริบทที่คัดกรองแล้ว** — เปิดแชทใหม่ให้อ่านแค่
