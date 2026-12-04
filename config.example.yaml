@@ -6,26 +6,33 @@
 bridge_root: ./AI-Bridge
 
 # โฟลเดอร์ย่อยตามลำดับการทำงาน
-inbox_dir: inbox       # งานใหม่ที่ถูกคัดเข้ามา
-working_dir: working   # งานที่กำลังรัน
-approve_dir: approve   # งานที่รอผู้ใช้กดอนุมัติ
-outbox_dir: outbox     # ผลงานที่จะถูกดึงกลับ
-done_dir: done         # งานที่จบหรือถูกปฏิเสธ
+inbox_dir: inbox         # งานใหม่ที่ถูกคัดเข้ามา
+working_dir: working     # โฟลเดอร์งานของแต่ละเลน (1 งาน/1 โฟลเดอร์)
+approve_dir: auth-queue  # คิว HUMAN_AUTH_ONLY (รหัสผ่าน/แคปชา) เท่านั้น
+outbox_dir: outbox       # ผลงานที่จะถูกดึงกลับ
+done_dir: done           # งานที่จบหรือถูกปฏิเสธ
 
 # ค่าเวลาและจำนวนงานขนาน
 poll_seconds: 20
-round_minutes: 25
-max_wall_minutes: 90
-max_parallel: 2
+round_minutes: 25        # เวลาสูงสุดต่อ 1 งาน (timeout)
+max_wall_minutes: 90     # เวลารวมสูงสุดต่อ 1 รอบ
+max_parallel: 2          # เริ่มต้น 2 เลน แล้วขยายอัตโนมัติถึง 8 ตาม RAM จริง
+ram_per_lane_mb: 512     # RAM ว่างต่อ 1 เลน ใช้คำนวณจำนวนเลนอัตโนมัติ
 
-# ต้องรอผู้ใช้กดอนุมัติก่อนรันทุกครั้งหรือไม่
-approve_required: true
+# บังคับอนุมัติก่อนรันทุกงานหรือไม่
+# false = งานสะอาดรันอัตโนมัติทันที (งาน HUMAN_AUTH_ONLY เข้า auth-queue เสมอ)
+# true  = ดักงานสะอาดไว้รออนุมัติใน auth-queue ด้วย
+approve_required: false
 
-# คำสั่งรันงาน (ใช้ {task_file} แทนพาธไฟล์งาน) — ตัวอย่างเท่านั้น
-worker_command: "python worker.py --task {task_file}"
+# คำสั่งรันงาน (ใช้ {task_file} / {outbox_dir} / {work_dir} / {model})
+worker_command: "python worker.py --task {task_file} --out {outbox_dir}"
 
-# โมเดลที่ใช้เป็นตัวทำ (ใส่ชื่อโมเดลฟรีที่คุณมีสิทธิ์)
+# โมเดลที่ใช้เป็นตัวทำ (ใส่ชื่อโมเดลฟรีที่คุณมีสิทธิ์ — ส่งผ่าน {model})
 model: example-free-model
 
 # ช่องทางแจ้งเตือน: none | file | webhook
 notify_channel: none
+
+# (ไม่บังคับ) โฟลเดอร์คลังโน้ตที่จะเชื่อมเข้ามาในสะพาน
+# ถ้าใส่ ระบบจะสร้างลิงก์ AI-Bridge/vault -> พาธนี้ให้อัตโนมัติ
+# vault_path: ./simple-brain-vault

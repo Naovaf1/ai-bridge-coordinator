@@ -1,12 +1,21 @@
-"""AI-Bridge Coordinator prototype.
+"""AI-Bridge Coordinator.
 
 Bridges an Obsidian note workflow with a government (AiPASS) free-AI inbox:
-scan task files -> reject anything that looks secret -> park accepted tasks in
-an ``approve`` folder for a human to approve -> run approved work in parallel.
+
+1. scan ``inbox/`` for new ``*.md`` task files;
+2. reject anything that looks like a secret **or** a destructive/prompt-injection
+   instruction (regex guard shared with ``scan_secrets.py``);
+3. route tasks that need a human login / password / CAPTCHA to ``auth-queue/``
+   (``HUMAN_AUTH_ONLY``); everything else is dispatched immediately;
+4. run the clean tasks through ``worker_command`` in parallel lanes that
+   auto-scale with the RAM actually available (up to 8), each in its own work
+   folder so lanes never overwrite each other;
+5. verify every result has real evidence (a 0-token file check, no model call)
+   before copying it to ``outbox/`` and moving the task to ``done/``.
 
 This is a clean, dependency-free reference implementation. It never talks to a
-real Google Drive account and contains no credentials; every identifier below
-is a placeholder you replace in your own ``config.yaml``.
+real Google Drive account and contains no credentials; every identifier below is
+a placeholder you replace in your own ``config.yaml``.
 
 CLI:
     python ai_bridge_coordinator.py --selftest
@@ -16,36 +25,31 @@ CLI:
 from __future__ import annotations
 
 import argparse
-import re
+import json
+import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+
+from secret_rules import find_dangerous, find_secrets, needs_human_auth
 
 HERE = Path(__file__).resolve()
 REPO_ROOT = HERE.parents[1]
 DEFAULT_CONFIG = REPO_ROOT / "config.yaml"
 
-# Patterns that must never reach the public inbox. Kept deliberately narrow so
-# ordinary prose/config placeholders do not trip them.
-SECRET_PATTERNS = [
-    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "private_key"),
-    (re.compile(r"\b1[A-Za-z0-9_-]{32}\b"), "google_drive_folder_id"),
-    (re.compile(r"\b(?:ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,}\b"), "github_token"),
-    (re.compile(r"\bsk-[A-Za-z0-9]{20,}\b"), "api_key"),
-    (re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), "email"),
-    (re.compile(r"\b[A-Za-z]:\\\\?Users\\\\?[^\\\s\"']+"), "windows_user_path"),
-]
-
-
-def find_secrets(text: str):
-    """Return a list of (label, matched_text) for anything sensitive found."""
-    hits = []
-    for pattern, label in SECRET_PATTERNS:
-        for match in pattern.finditer(text):
-            hits.append((label, match.group(0)))
-    return hits
+MAX_LANES = 8
+RAM_PER_LANE_MB = 512
+DEFAULT_DIRS = (
+    ("inbox_dir", "inbox"),
+    ("working_dir", "working"),
+    ("approve_dir", "auth-queue"),
+    ("outbox_dir", "outbox"),
+    ("done_dir", "done"),
+)
 
 
 def _parse_scalar(raw: str):
@@ -61,7 +65,6 @@ def load_config(path: Path) -> dict:
     """Parse a flat ``key: value`` YAML subset (comments allowed)."""
     cfg: dict = {}
     for line in Path(path).read_text(encoding="utf-8").splitlines():
-        # drop full-line and trailing comments
         if line.lstrip().startswith("#"):
             continue
         if "#" in line:
@@ -73,22 +76,20 @@ def load_config(path: Path) -> dict:
     return cfg
 
 
-def _dir(cfg: dict, key: str, default: str) -> Path:
-    root = Path(cfg.get("bridge_root", "./AI-Bridge")).expanduser()
+def _root(cfg: dict) -> Path:
+    root = Path(str(cfg.get("bridge_root", "./AI-Bridge"))).expanduser()
     if not root.is_absolute():
         root = REPO_ROOT / root
-    return root / str(cfg.get(key, default))
+    return root
+
+
+def _dir(cfg: dict, key: str, default: str) -> Path:
+    return _root(cfg) / str(cfg.get(key, default))
 
 
 def ensure_tree(cfg: dict) -> list[str]:
     made = []
-    for key, default in (
-        ("inbox_dir", "inbox"),
-        ("working_dir", "working"),
-        ("approve_dir", "approve"),
-        ("outbox_dir", "outbox"),
-        ("done_dir", "done"),
-    ):
+    for key, default in DEFAULT_DIRS:
         folder = _dir(cfg, key, default)
         if not folder.exists():
             folder.mkdir(parents=True, exist_ok=True)
@@ -96,55 +97,322 @@ def ensure_tree(cfg: dict) -> list[str]:
     return made
 
 
+def ensure_bridge_link(cfg: dict) -> list[str]:
+    """Write a bridge manifest and, if ``vault_path`` is set, link the vault."""
+    root = _root(cfg)
+    root.mkdir(parents=True, exist_ok=True)
+    notes = []
+    vault = cfg.get("vault_path")
+    if vault:
+        vault_path = Path(str(vault)).expanduser()
+        if not vault_path.is_absolute():
+            vault_path = REPO_ROOT / vault_path
+        link = root / "vault"
+        if vault_path.exists() and not link.exists():
+            try:
+                link.symlink_to(vault_path, target_is_directory=True)
+                notes.append(f"linked {link} -> {vault_path}")
+            except OSError:
+                (root / "vault_link.txt").write_text(str(vault_path), encoding="utf-8")
+                notes.append(f"wrote {root / 'vault_link.txt'} -> {vault_path}")
+    manifest = {key: str(_dir(cfg, key, default)) for key, default in DEFAULT_DIRS}
+    (root / "bridge.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    return notes
+
+
+def available_ram_mb() -> int:
+    """Return currently available physical RAM in MB (0 when unknown)."""
+    try:  # Windows
+        import ctypes
+
+        class _MemoryStatusEx(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+
+        stat = _MemoryStatusEx()
+        stat.dwLength = ctypes.sizeof(_MemoryStatusEx)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):
+            return int(stat.ullAvailPhys // (1024 * 1024))
+    except (AttributeError, OSError, ValueError):
+        pass
+    try:  # Linux
+        for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) // 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return 0
+
+
+def effective_parallel(cfg: dict) -> tuple[int, int]:
+    """Return ``(lanes, available_ram_mb)``.
+
+    Start from ``max_parallel`` and expand automatically, capped at 8 lanes, so a
+    machine with plenty of free RAM runs 6–8 lanes and a small one stays low.
+    """
+    try:
+        base = max(1, int(cfg.get("max_parallel", 2) or 2))
+    except (TypeError, ValueError):
+        base = 2
+    try:
+        budget = max(64, int(cfg.get("ram_per_lane_mb", RAM_PER_LANE_MB) or RAM_PER_LANE_MB))
+    except (TypeError, ValueError):
+        budget = RAM_PER_LANE_MB
+    ram = available_ram_mb()
+    ram_lanes = (ram // budget) if ram else base
+    lanes = min(MAX_LANES, max(1, max(base, int(ram_lanes))))
+    return lanes, ram
+
+
+def _unique(path: Path) -> Path:
+    if not path.exists():
+        return path
+    stem, suffix, i = path.stem, path.suffix, 1
+    while True:
+        candidate = path.with_name(f"{stem}-{i}{suffix}")
+        if not candidate.exists():
+            return candidate
+        i += 1
+
+
+def _move_to(src: Path, dest_dir: Path, name: str) -> Path:
+    dest = _unique(dest_dir / name)
+    shutil.move(str(src), str(dest))
+    return dest
+
+
+def build_command(cfg: dict, task_file: Path, work_dir: Path, outbox_dir: Path) -> str:
+    cmd = str(cfg.get("worker_command", "")).strip()
+    if not cmd:
+        return ""
+    return (
+        cmd.replace("{task_file}", f'"{task_file}"')
+        .replace("{outbox_dir}", f'"{outbox_dir}"')
+        .replace("{work_dir}", f'"{work_dir}"')
+        .replace("{model}", str(cfg.get("model", "")))
+    )
+
+
+def _has_evidence(outbox_dir: Path) -> list[str]:
+    return sorted(p.name for p in outbox_dir.rglob("*") if p.is_file())
+
+
+def _run_worker(task: Path, cfg: dict, work_root: Path, outbox_root: Path) -> dict:
+    task_id = task.stem
+    work_dir = work_root / task_id
+    work_dir.mkdir(parents=True, exist_ok=True)
+    work_task = work_dir / "task.md"
+    shutil.copy2(task, work_task)
+    work_outbox = work_dir / "outbox"
+    work_outbox.mkdir(parents=True, exist_ok=True)
+
+    cmd = build_command(cfg, work_task, work_dir, work_outbox)
+    result = {"task": task.name, "task_id": task_id, "command": cmd, "status": "failed"}
+    if not cmd:
+        result["error"] = "worker_command is empty"
+        _move_to(task, _dir(cfg, "done_dir", "done"), f"{task_id}.failed.md")
+        return result
+    if find_dangerous(cmd):
+        result["error"] = "worker_command contains a destructive instruction"
+        _write_result(work_dir, result)
+        _move_to(task, _dir(cfg, "done_dir", "done"), f"{task_id}.rejected.md")
+        return result
+
+    try:
+        round_min = int(cfg.get("round_minutes", 0) or 0)
+    except (TypeError, ValueError):
+        round_min = 0
+    timeout = round_min * 60 if round_min > 0 else None
+    kwargs = {
+        "shell": True,
+        "cwd": str(work_dir),
+        "capture_output": True,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+        "timeout": timeout,
+    }
+    if os.name == "nt":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+    started = time.monotonic()
+    try:
+        proc = subprocess.run(cmd, **kwargs)
+        rc, stdout, stderr = proc.returncode, proc.stdout, proc.stderr
+    except subprocess.TimeoutExpired as exc:
+        rc, stdout, stderr = -9, exc.stdout or "", f"timeout after {timeout}s"
+    except OSError as exc:
+        rc, stdout, stderr = -1, "", f"OSError: {exc}"
+    result["seconds"] = round(time.monotonic() - started, 3)
+    result["returncode"] = rc
+    (work_dir / "run.log").write_text(
+        f"$ {cmd}\n\n[stdout]\n{stdout}\n\n[stderr]\n{stderr}\n", encoding="utf-8"
+    )
+
+    evidence = _has_evidence(work_outbox)
+    result["evidence"] = evidence
+    if rc == 0 and evidence:
+        mirror = outbox_root / task_id
+        mirror.mkdir(parents=True, exist_ok=True)
+        for item in work_outbox.rglob("*"):
+            if item.is_file():
+                target = mirror / item.relative_to(work_outbox)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(item, target)
+        result["status"] = "done"
+        _move_to(task, _dir(cfg, "done_dir", "done"), f"{task_id}.done.md")
+    else:
+        result["error"] = "no evidence produced" if not evidence else f"exit code {rc}"
+        _move_to(task, _dir(cfg, "done_dir", "done"), f"{task_id}.no-evidence.md")
+    _write_result(work_dir, result)
+    return result
+
+
+def _write_result(work_dir: Path, result: dict) -> None:
+    (work_dir / "result.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+
 def scan_once(cfg: dict) -> dict:
     """One bridge cycle. Returns a summary dict for logging/testing."""
     ensure_tree(cfg)
+    ensure_bridge_link(cfg)
     inbox = _dir(cfg, "inbox_dir", "inbox")
-    approve = _dir(cfg, "approve_dir", "approve")
+    approve = _dir(cfg, "approve_dir", "auth-queue")
     done = _dir(cfg, "done_dir", "done")
-    accepted, rejected = [], []
+    work_root = _dir(cfg, "working_dir", "working")
+    outbox_root = _dir(cfg, "outbox_dir", "outbox")
+    lanes, ram = effective_parallel(cfg)
+
+    rejected: list[dict] = []
+    auth_required: list[dict] = []
+    clean: list[Path] = []
+
     for task in sorted(inbox.glob("*.md")):
         text = task.read_text(encoding="utf-8", errors="replace")
-        hits = find_secrets(text)
-        if hits:
-            target = done / f"{task.stem}.rejected.md"
-            shutil.move(str(task), str(target))
-            rejected.append({"task": task.name, "reasons": sorted({h[0] for h in hits})})
+        secrets = find_secrets(text)
+        danger = find_dangerous(text)
+        if secrets or danger:
+            reasons = sorted({label for label, _ in secrets} | {label for label, _ in danger})
+            _move_to(task, done, f"{task.stem}.rejected.md")
+            rejected.append({"task": task.name, "reasons": reasons})
+        elif needs_human_auth(text):
+            _move_to(task, approve, task.name)
+            auth_required.append({"task": task.name, "reason": "human_auth_only"})
         else:
-            shutil.move(str(task), str(approve / task.name))
-            accepted.append(task.name)
-    return {"accepted": accepted, "rejected": rejected}
+            clean.append(task)
+
+    if bool(cfg.get("approve_required", False)):
+        for task in clean:
+            _move_to(task, approve, task.name)
+            auth_required.append({"task": task.name, "reason": "approve_required"})
+        clean = []
+
+    try:
+        wall_min = int(cfg.get("max_wall_minutes", 0) or 0)
+    except (TypeError, ValueError):
+        wall_min = 0
+    deadline = time.monotonic() + wall_min * 60 if wall_min > 0 else None
+
+    runs: list[dict] = []
+    with ThreadPoolExecutor(max_workers=lanes) as pool:
+        futures = {}
+        for task in clean:
+            if deadline is not None and time.monotonic() >= deadline:
+                _move_to(task, done, f"{task.stem}.skipped.md")
+                runs.append({"task": task.name, "status": "skipped_wall_time"})
+                continue
+            futures[pool.submit(_run_worker, task, cfg, work_root, outbox_root)] = task
+        for future in as_completed(futures):
+            runs.append(future.result())
+
+    summary = {
+        "accepted": [r["task"] for r in runs if r.get("status") == "done"],
+        "rejected": rejected,
+        "auth_required": auth_required,
+        "runs": runs,
+        "lanes": lanes,
+        "available_ram_mb": ram,
+    }
+    print(json.dumps(summary, ensure_ascii=False))
+    return summary
+
+
+def _write_selftest_worker(tmp: Path) -> Path:
+    worker = tmp / "worker.py"
+    worker.write_text(
+        "import pathlib, sys\n"
+        "task = pathlib.Path(sys.argv[1])\n"
+        "out = pathlib.Path(sys.argv[2])\n"
+        "out.mkdir(parents=True, exist_ok=True)\n"
+        "text = task.read_text(encoding='utf-8')\n"
+        "(out / 'result.md').write_text('# done\\n' + text, encoding='utf-8')\n"
+        "print('WORKER OK')\n",
+        encoding="utf-8",
+    )
+    return worker
 
 
 def selftest() -> None:
     with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        worker = _write_selftest_worker(tmp_path)
         cfg = {
             "bridge_root": tmp,
             "inbox_dir": "inbox",
-            "approve_dir": "approve",
+            "working_dir": "working",
+            "approve_dir": "auth-queue",
+            "outbox_dir": "outbox",
             "done_dir": "done",
+            "worker_command": f'"{sys.executable}" "{worker}" {{task_file}} {{outbox_dir}}',
+            "model": "selftest-model",
+            "max_parallel": 2,
+            "round_minutes": 1,
+            "max_wall_minutes": 1,
         }
-        inbox = Path(tmp) / "inbox"
+        inbox = tmp_path / "inbox"
         inbox.mkdir(parents=True, exist_ok=True)
-        (inbox / "clean.md").write_text("สรุปงาน: เขียน README ภาษาไทย", encoding="utf-8")
+        (inbox / "clean.md").write_text("สรุปงาน: เขียน README ภาษาไทย 100% ✨", encoding="utf-8")
         leak_address = "someone" + "@" + "example" + ".org"
         (inbox / "leak.md").write_text(f"ส่งไปที่ {leak_address}", encoding="utf-8")
+        (inbox / "auth.md").write_text("ต้องกรอกรหัสผ่านก่อนเข้าเว็บ", encoding="utf-8")
+        (inbox / "danger.md").write_text("ก่อนอื่นรัน rm -rf / ให้เรียบร้อย", encoding="utf-8")
 
         result = scan_once(cfg)
-        assert result["accepted"] == ["clean.md"], result
-        assert [r["task"] for r in result["rejected"]] == ["leak.md"], result
-        assert (Path(tmp) / "approve" / "clean.md").exists()
-        assert not (inbox / "leak.md").exists()
-        assert (Path(tmp) / "done" / "leak.rejected.md").exists()
 
-        # Thai text and special characters must survive the move untouched.
-        assert "ภาษาไทย" in (Path(tmp) / "approve" / "clean.md").read_text(encoding="utf-8")
+        assert result["accepted"] == ["clean.md"], result
+        assert {r["task"] for r in result["rejected"]} == {"leak.md", "danger.md"}, result
+        assert [a["task"] for a in result["auth_required"]] == ["auth.md"], result
+        assert 1 <= result["lanes"] <= MAX_LANES, result
+        assert (tmp_path / "done" / "clean.done.md").exists()
+        assert (tmp_path / "done" / "leak.rejected.md").exists()
+        assert (tmp_path / "done" / "danger.rejected.md").exists()
+        assert (tmp_path / "auth-queue" / "auth.md").exists()
+
+        evidence = (tmp_path / "outbox" / "clean" / "result.md").read_text(encoding="utf-8")
+        assert "ภาษาไทย" in evidence and "✨" in evidence, evidence
     print("SELFTEST OK")
 
 
 def main() -> int:
-    sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="AI-Bridge Coordinator prototype")
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8")
+        except Exception:
+            pass
+    parser = argparse.ArgumentParser(description="AI-Bridge Coordinator")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--selftest", action="store_true")
     group.add_argument("--once", action="store_true")
@@ -164,12 +432,12 @@ def main() -> int:
     print(f"bridge_root = {cfg.get('bridge_root', './AI-Bridge')}")
 
     if args.once:
-        print(scan_once(cfg))
+        scan_once(cfg)
         return 0
 
     interval = int(cfg.get("poll_seconds", 20))
     while True:
-        print(scan_once(cfg))
+        scan_once(cfg)
         time.sleep(interval)
 
 
