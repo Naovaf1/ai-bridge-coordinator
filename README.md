@@ -184,6 +184,27 @@ python scripts/ai_bridge_coordinator.py --once
 | `notify_channel` | ช่องทางแจ้งเตือน | `none` |
 | `vault_path` | (ไม่บังคับ) คลังโน้ตที่จะเชื่อมลิงก์ `AI-Bridge/vault` | `./simple-brain-vault` |
 
+## ใช้ OpenCode เป็นตัวทำ (worker ที่ให้มา)
+
+โปรเจกต์มี `scripts/opencode_worker.py` พร้อมใช้ — มันรัน `opencode run` ในโฟลเดอร์งาน
+ของแต่ละเลน เก็บ JSON log ไว้ที่ `working/<id>/opencode.log` และเขียน
+`outbox/result.md` เป็นหลักฐานให้ด่านตรวจ 0 โทเค็น
+
+1. ติดตั้ง OpenCode และล็อกอินโมเดลที่จะใช้ โดยต้องมีคำสั่ง `opencode` อยู่ใน `PATH`
+2. ตั้ง `worker_command` เป็นพาธเต็มของสคริปต์ (coordinator รันด้วย cwd = โฟลเดอร์งาน):
+
+```yaml
+worker_command: "python /path/to/ai-bridge-coordinator/scripts/opencode_worker.py {task_file} {outbox_dir}"
+# ระบุโมเดลต่อท้ายได้ (ไม่ใส่ = ใช้ค่าเริ่มต้นของ OpenCode)
+# worker_command: "python /path/to/ai-bridge-coordinator/scripts/opencode_worker.py {task_file} {outbox_dir} --model provider/model"
+```
+
+3. ทดสอบด้วยงานเดียว: วางไฟล์ `.md` ไว้ใน `AI-Bridge/inbox/` แล้วรัน `--once`
+   จากนั้นตรวจ `AI-Bridge/working/<id>/opencode.log` และ `AI-Bridge/outbox/<id>/result.md`
+
+worker จะ exit ไม่เป็น 0 ถ้า OpenCode ล้มเหลวหรือไม่ได้เขียนอะไรลง `outbox/`
+coordinator จึงมาร์กงานนั้นเป็น `no-evidence` แทนการรายงานว่าเสร็จ
+
 ## วิธีปรับจูนตามเครื่องของแต่ละคน
 
 - **เครื่อง RAM น้อย** — ลด `max_parallel` เหลือ `1` และเพิ่ม `round_minutes`

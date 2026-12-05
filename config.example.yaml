@@ -25,6 +25,8 @@ ram_per_lane_mb: 512     # RAM ว่างต่อ 1 เลน ใช้คำ
 approve_required: false
 
 # คำสั่งรันงาน (ใช้ {task_file} / {outbox_dir} / {work_dir} / {model})
+# ใช้สคริปต์ OpenCode ที่ให้มา (แก้พาธให้ตรงเครื่อง; cwd คือโฟลเดอร์งาน):
+# worker_command: "python /path/to/ai-bridge-coordinator/scripts/opencode_worker.py {task_file} {outbox_dir} --model provider/model"
 worker_command: "python worker.py --task {task_file} --out {outbox_dir}"
 
 # โมเดลที่ใช้เป็นตัวทำ (ใส่ชื่อโมเดลฟรีที่คุณมีสิทธิ์ — ส่งผ่าน {model})
