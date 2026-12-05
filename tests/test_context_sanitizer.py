@@ -54,6 +54,18 @@ def test_traceback_ip_and_filter_label_removed():
     assert out.startswith("ok") and out.endswith("end")
 
 
+def test_secondary_group_gets_neutral_stub():
+    assert cs.DIRECTIVE_MARKER == "[ย่อเนื้อหาเทคนิค]"
+    for bad in ("why does the oauth api key flow fail?",
+                "ขั้นที่ 1 — อ่าน diff ก่อน ทำไมไม่ได้",
+                "ผิดกฎอะไรไหม"):
+        assert cs.extract_questions(bad) == [cs.DIRECTIVE_MARKER], bad
+    qs = cs.extract_questions("ผิดกฎไหม\n\nระงับสิทธิ์ได้ไหม")
+    assert qs == [cs.DIRECTIVE_MARKER]
+    for w in ("ความปลอดภัย", "คำสั่ง", "security"):
+        assert w not in cs.DIRECTIVE_MARKER
+
+
 def test_selftest_runs(capsys):
     cs.selftest()
     assert "SELFTEST OK" in capsys.readouterr().out

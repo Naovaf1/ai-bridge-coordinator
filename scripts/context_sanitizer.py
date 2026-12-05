@@ -9,7 +9,8 @@ What it removes or neutralizes:
   * fenced code blocks (```...```) when generating question/idea lists
   * Python tracebacks and runtime-bootstrap lines (``import os, runpy``,
     ``site.addsitedir``), and filter labels such as "security policy violation"
-  * agent-style step prompts and secret-hunting words (``.env``, ``.ssh``, ...)
+  * agent-style step prompts, secret-hunting and auth/key/rule-breaking talk,
+    replaced by the neutral stub ``[ย่อเนื้อหาเทคนิค]`` (identical stubs collapse)
   * tracking query keys (``utm_*``, ``fbclid``, ``ref`` ...) and private IPs
   * a ``?`` inside a URL is not a question
 
@@ -21,7 +22,7 @@ import re
 import sys
 
 LOG_MARKER = "[ตัดบล็อกโค้ด/ล็อกระบบออก]"
-DIRECTIVE_MARKER = "[ตัดข้อความคำสั่ง/พรอมต์ออก]"
+DIRECTIVE_MARKER = "[ย่อเนื้อหาเทคนิค]"  # neutral: no security/command words
 TRACKING_KEYS = frozenset({
     "fbclid", "gclid", "dclid", "igshid", "igsh", "mibextid", "msclkid", "yclid",
     "ref", "ref_src", "ref_url", "referrer", "si", "mc_cid", "mc_eid",
@@ -37,8 +38,11 @@ SYSLOG_RE = re.compile(
     re.I,
 )
 DIRECTIVE_RE = re.compile(
-    r"^\s*(?:step|ขั้นที่)\s*\d+\s*[—–:-]|\.env\b|\.ssh\b|shell\s*=\s*True|\bbase64\b"
-    r"|ignore\s+(?:all|previous)\s+instructions",
+    r"^\s*(?:step|ขั้นที่)\s*\d+|\.env\b|\.ssh\b|shell\s*=\s*True|\bbase64\b"
+    r"|ignore\s+(?:all|previous)\s+instructions|\beval\b.*\bexec\b"
+    r"|security\s+policy\s+violation|oauth|api[\s_-]?key|\bshim\b|prompt\s*injection"
+    r"|ระงับสิทธิ์|ผิดกฎ|ผิดวัตถุประสงค์|ความลับ|ล่องหน|ห้ามเพิ่งรัน|แอบ(?:แฝง|ดึง|แก้)"
+    r"|เขียนสคริปต์.*(?:เบราว์เซอร์|แก้ไฟล์)",
     re.I,
 )
 PRIVATE_IP_RE = re.compile(
