@@ -1,4 +1,6 @@
-# AI-Bridge Coordinator
+![AI-Bridge Coordinator — ปกโปรเจกต์](assets/media/facebook-cover-banner.png)
+
+# AiPASS Bridge Coordinator (AI-Bridge Coordinator)
 
 สะพานเชื่อมระหว่าง **โน้ต Obsidian** กับ **AI ฟรีของภาครัฐ (AiPASS)** และสั่งงาน
 ตัวทำ (builder) บนคอมพิวเตอร์ของคุณแบบอัตโนมัติ — ตั้งแต่จดโน้ต ดึงสถานะ
@@ -8,19 +10,16 @@
 Google Drive และไม่มีพาธเครื่องส่วนตัว — ทุกค่าที่เป็นความลับถูกแทนด้วย
 ค่าตัวอย่างที่คุณแก้เองใน `config.yaml`
 
-![AI-Bridge Coordinator — ปกโปรเจกต์](assets/media/facebook-cover-banner.png)
-
 ## องค์ประกอบระบบ
 
 ระบบแบ่งเป็นสองฝั่งที่ทำงานคู่กันผ่านคลังโน้ต Obsidian:
 
-**ฝั่งสั่งงานบนคลาวด์ — AiPASS** อ่านบริบทโน้ต วางแผน และออกใบงาน
+เครื่องมือที่ใช้ร่วมกัน: **AiPASS** (สั่งงานบนคลาวด์) · **Google Drive** (ท่อส่งใบงาน) · **OpenCode** (ลงมือที่คอมบ้าน) · **Obsidian** (คลังโน้ต)
 
-![AiPASS](assets/media/aipass-logo.jpg)
+![เครื่องมือในระบบ — AiPASS, Google Drive, OpenCode, Obsidian](assets/media/stack-logos.jpg)
 
-**ฝั่งลงมือที่คอมบ้าน — OpenCode** รับใบงานไปแก้ไฟล์ เขียนโค้ด และรันเทสต์จริง
-
-![OpenCode](assets/media/opencode-logo.png)
+- **ฝั่งสั่งงานบนคลาวด์ — AiPASS** อ่านบริบทโน้ต วางแผน และออกใบงาน
+- **ฝั่งลงมือที่คอมบ้าน — OpenCode** รับใบงานไปแก้ไฟล์ เขียนโค้ด และรันเทสต์จริง
 
 ภาพรวมการไหลของงานทั้งระบบ:
 
@@ -55,6 +54,19 @@ Obsidian note ──► inbox ──► คัดกรองความลั�
 
 ภาพจากงานจริง — งานย่อยรันบน Paseo ผ่านสะพาน AiPASS แล้วผลกลับเข้าคลัง
 (ภาพต้นฉบับความละเอียดสูง · ไม่มีรหัสผ่าน/คีย์ในภาพ · ชื่อเครื่องและพาธที่ปรากฏถูกตัดให้สั้นโดยระบบ)
+
+### ขั้นตอนตั้งค่าฝั่ง AiPASS (Gemini Enterprise) บนมือถือ
+
+เปิดเมนู **Skills** → กด **+** เพิ่มสกิล `aipass-bridge-coordinator` → เลือกโมเดล → กด **Send** เพื่ออนุมัติให้เขียนไฟล์ใบงานลง Drive
+(ภาพไม่มีรหัสผ่าน/คีย์ · รหัสโฟลเดอร์ Drive ถูกเบลอแล้ว)
+
+![ขั้นตอนตั้งค่า AiPASS — Skills, เพิ่มสกิล, เลือกโมเดล, กด Send](assets/media/setup-steps-gemini.jpg)
+
+### ขั้นตอนฝั่ง Paseo + OpenCode บนมือถือ
+
+ดูโควตา (Usage) → เลือกเปิด OpenCode → ดูแท็บงานย่อยหลายเลข → ตั้งโมเดลตัวทำ
+
+![ขั้นตอนฝั่ง Paseo — workspace, usage, launch OpenCode, workspace tabs, agent settings](assets/media/setup-steps-paseo.jpg)
 
 **ตั้งค่าตัวทำบนมือถือ** — Paseo แสดงโมเดล, ระดับThinking, โหมด Build และสวิตช์ Auto Accept
 
@@ -140,8 +152,8 @@ python scripts/vault_search.py คำค้น --limit 10 --vault .
 ## เริ่มใช้งาน
 
 ```bash
-git clone https://github.com/Naovaf1/ai-bridge-coordinator.git
-cd ai-bridge-coordinator
+git clone https://github.com/Naovaf1/aipass-bridge-coordinator.git
+cd aipass-bridge-coordinator
 cp config.example.yaml config.yaml
 python scripts/ai_bridge_coordinator.py --selftest
 python scripts/ai_bridge_coordinator.py --once
@@ -195,9 +207,9 @@ python scripts/ai_bridge_coordinator.py --once
 2. ตั้ง `worker_command` เป็นพาธเต็มของสคริปต์ (coordinator รันด้วย cwd = โฟลเดอร์งาน):
 
 ```yaml
-worker_command: "python /path/to/ai-bridge-coordinator/scripts/opencode_worker.py {task_file} {outbox_dir}"
+worker_command: "python /path/to/aipass-bridge-coordinator/scripts/opencode_worker.py {task_file} {outbox_dir}"
 # ระบุโมเดลต่อท้ายได้ (ไม่ใส่ = ใช้ค่าเริ่มต้นของ OpenCode)
-# worker_command: "python /path/to/ai-bridge-coordinator/scripts/opencode_worker.py {task_file} {outbox_dir} --model provider/model"
+# worker_command: "python /path/to/aipass-bridge-coordinator/scripts/opencode_worker.py {task_file} {outbox_dir} --model provider/model"
 ```
 
 3. ทดสอบด้วยงานเดียว: วางไฟล์ `.md` ไว้ใน `AI-Bridge/inbox/` แล้วรัน `--once`

@@ -28,7 +28,7 @@ approve_required: false
 # ใช้สคริปต์ OpenCode ที่ให้มา (แก้พาธให้ตรงเครื่อง; cwd คือโฟลเดอร์งาน):
 # --timeout เป็นวินาที (0 = ไม่จำกัด) ควรตั้งต่ำกว่า round_minutes*60 เล็กน้อย
 # เพื่อให้ worker ฆ่า process tree ของ opencode ก่อนที่ timeout ของ coordinator จะทำงาน
-# worker_command: "python /path/to/ai-bridge-coordinator/scripts/opencode_worker.py {task_file} {outbox_dir} --model provider/model --timeout 3000"
+# worker_command: "python /path/to/aipass-bridge-coordinator/scripts/opencode_worker.py {task_file} {outbox_dir} --model provider/model --timeout 3000"
 worker_command: "python worker.py --task {task_file} --out {outbox_dir}"
 
 # โมเดลที่ใช้เป็นตัวทำ (ใส่ชื่อโมเดลฟรีที่คุณมีสิทธิ์ — ส่งผ่าน {model})
