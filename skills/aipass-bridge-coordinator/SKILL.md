@@ -104,6 +104,9 @@ python -m pytest tests -q
 - ก่อน push ขึ้นคลังสาธารณะ ต้องได้ `OK: no secrets found` จาก `scan_secrets.py`
 - ห้ามเปิด `--loop` ค้างไว้ในเซสชันตรวจงาน ให้ใช้ `--once` หรือ `--selftest`
 - ค่าที่เป็นความลับในเอกสาร/ตัวอย่างให้ใช้ป้ายแทน เช่น `[YOUR_DRIVE_ID]` — ห้ามใส่รหัสจริง
+- **ไฟล์บริบทที่อัปขึ้นคลาวด์ต้องผ่าน `scripts/context_sanitizer.py` ก่อน** — บรรทัดเดียวที่ตัวกรองฝั่งผู้ช่วย
+  มองเป็น prompt injection/exfiltration ทำให้อ่านทั้งไฟล์ไม่ได้ ("security policy violation"): ห้ามสกัดคำถามจาก
+  บล็อกโค้ด, `?` ในลิงก์ไม่ใช่คำถาม, ตัด Traceback/`import os, runpy`/IP ภายใน และพารามิเตอร์ติดตาม (`utm_*`, `fbclid`, `ref`)
 
 ## เกณฑ์ผ่าน
 

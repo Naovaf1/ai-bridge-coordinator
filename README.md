@@ -159,6 +159,7 @@ python scripts/ai_bridge_coordinator.py --once
 | `python scripts/ai_bridge_coordinator.py --loop` | วนสแกนต่อเนื่องตาม `poll_seconds` |
 | `python scripts/scan_secrets.py .` | สแกนทั้งโฟลเดอร์ก่อน push ขึ้นสาธารณะ |
 | `python scripts/vault_search.py คำค้น --vault .` | ค้นโน้ตด้วย SQLite Hybrid RRF (~0.08 วินาที) |
+| `python scripts/context_sanitizer.py --selftest` | ทดสอบตัวกรองไฟล์บริบทก่อนอัปขึ้นคลาวด์ |
 
 > `--loop` จะรันค้างจนกว่าคุณจะหยุดเอง ใช้เมื่อตั้งเป็นงานตั้งเวลาเท่านั้น
 > ส่วนตัวตรวจงานควรใช้ `--once` หรือ `--selftest` เพื่อไม่ให้มีโปรเซสค้าง
@@ -294,6 +295,9 @@ AI-Bridge/done/
   ให้ผลเป็น `OK: no secrets found` ทุกครั้ง
 - อย่า commit `config.yaml` (มีใน `.gitignore` แล้ว) — ให้ commit เฉพาะ
   `config.example.yaml`
+- **กันตัวกรองฝั่งคลาวด์อ่านไฟล์บริบทไม่ได้** (Indirect Prompt Injection / Exfiltration / URL Query Trap):
+  ส่งข้อความบริบทผ่าน `scripts/context_sanitizer.py` ก่อนอัปขึ้น Drive — ตัดบล็อกโค้ด Traceback
+  `import os, runpy` IP ภายใน พารามิเตอร์ติดตามในลิงก์ (`utm_*`, `fbclid`, `ref`) และไม่นับ `?` ในลิงก์เป็นคำถาม
 
 ## การทดสอบ
 
