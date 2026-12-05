@@ -205,6 +205,64 @@ worker_command: "python /path/to/ai-bridge-coordinator/scripts/opencode_worker.p
 worker จะ exit ไม่เป็น 0 ถ้า OpenCode ล้มเหลวหรือไม่ได้เขียนอะไรลง `outbox/`
 coordinator จึงมาร์กงานนั้นเป็น `no-evidence` แทนการรายงานว่าเสร็จ
 
+### `--timeout` และ exit code
+
+ใส่ `--timeout SECONDS` ต่อท้าย `worker_command` เพื่อจำกัดเวลา (0 = ไม่จำกัด ค่าเริ่มต้น)
+เมื่อหมดเวลา worker จะฆ่า process tree ของ `opencode` ทั้งหมด, ไม่เขียน `result.md`
+และ exit ด้วย `124` — ควรตั้งต่ำกว่า `round_minutes * 60` เล็กน้อย (เช่น `--timeout 3000`)
+
+| exit code | ความหมาย |
+|---|---|
+| `0` | สำเร็จ (มี `result.md` หรือ worker ดึงข้อความรายงานจาก log มาเขียนให้) |
+| `1` | OpenCode จบแต่ไม่ได้ผลิตรายงานเลย (ไม่มี `result.md` และไม่มีข้อความใน log) |
+| `2` | ไม่พบไฟล์ task |
+| `124` | หมดเวลาตาม `--timeout` (ฆ่า process tree แล้ว ไม่มี result) |
+| `126` | เริ่มโปรเซส `opencode` ไม่ได้ (OSError) |
+| `127` | ไม่พบคำสั่ง `opencode` ใน `PATH` (หรือใช้ `--opencode PATH`) |
+| อื่น ๆ | OpenCode จบด้วยสถานะไม่เป็น 0 — worker ส่งต่อรหัสนั้น (ถ้าอยู่ช่วง 1-255) |
+
+### จำกัดสิทธิ์ของ OpenCode (Restricting OpenCode permissions)
+
+`opencode run` แบบ headless ทำงานด้วยสิทธิ์ของผู้ใช้ปัจจุบัน ถ้าใบงานถูกแทรกคำสั่ง
+(prompt injection) มันอาจรันคำสั่งหรืออ่านไฟล์นอกงานได้ จึงควรวาง `opencode.json`
+ในโฟลเดอร์งานหรือโปรเจกต์ ตัวอย่าง (ตรวจกับเอกสาร permissions ของ OpenCode v1.19.x แล้ว):
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permission": {
+    "*": "deny",
+    "read": "allow",
+    "edit": "allow",
+    "bash": {
+      "*": "deny",
+      "git status*": "allow",
+      "python -m pytest*": "allow"
+    },
+    "webfetch": "deny",
+    "external_directory": "deny"
+  }
+}
+```
+
+- กฎแบบ pattern ใช้ "กฎสุดท้ายที่ตรงชนะ" จึงวาง `"*"` ไว้ก่อนแล้วตามด้วยกฎเฉพาะ
+- อย่าใช้ `"ask"` กับโหมด headless — ไม่มีคนกดอนุมัติ งานจะค้าง ให้ใช้ `deny`/`allow` ล้วน ๆ
+- แนะนำให้รัน coordinator + worker ด้วยผู้ใช้สิทธิ์ต่ำ หรือใน container
+
+### เก็บ `working/` ไว้นอก git
+
+`working/<id>/opencode.log` เก็บ event stream ทั้งหมดของ OpenCode ซึ่งอาจมีความลับ
+(คีย์ พาธส่วนตัว เนื้อหางาน) จึงไม่ควร commit ใส่ `.gitignore` ของโปรเจกต์ที่ใช้ coordinator:
+
+```gitignore
+AI-Bridge/working/
+AI-Bridge/outbox/
+AI-Bridge/done/
+```
+
+(ถ้าโฟลเดอร์ถูกตั้งชื่ออื่นผ่าน config ให้แก้ตาม) และตรวจก่อนแชร์ด้วย
+`python scripts/scan_secrets.py AI-Bridge/working` — ถ้าเจอจะ exit 1
+
 ## วิธีปรับจูนตามเครื่องของแต่ละคน
 
 - **เครื่อง RAM น้อย** — ลด `max_parallel` เหลือ `1` และเพิ่ม `round_minutes`
