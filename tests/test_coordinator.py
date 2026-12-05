@@ -110,3 +110,13 @@ def test_approve_required_parks_clean_tasks():
         assert summary["accepted"] == [], summary
         assert any(a["task"] == "clean.md" for a in summary["auth_required"]), summary
         assert (tmp_path / "auth-queue" / "clean.md").exists()
+
+
+def test_blank_outbox_files_are_not_evidence():
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        (out / "result.md").write_text("  \n", encoding="utf-8")
+        (out / "empty.txt").write_bytes(b"")
+        assert coord._has_evidence(out) == []
+        (out / "result.md").write_text("ok", encoding="utf-8")
+        assert coord._has_evidence(out) == ["result.md"]

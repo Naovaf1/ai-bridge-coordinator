@@ -205,7 +205,16 @@ def build_command(cfg: dict, task_file: Path, work_dir: Path, outbox_dir: Path) 
 
 
 def _has_evidence(outbox_dir: Path) -> list[str]:
-    return sorted(p.name for p in outbox_dir.rglob("*") if p.is_file())
+    out = []
+    for p in outbox_dir.rglob("*"):
+        try:
+            if p.is_file() and p.stat().st_size > 0 and (
+                p.read_bytes().strip() or p.suffix.lower() not in ("", ".md", ".txt")
+            ):
+                out.append(p.name)
+        except OSError:
+            continue
+    return sorted(out)
 
 
 def _run_worker(task: Path, cfg: dict, work_root: Path, outbox_root: Path) -> dict:

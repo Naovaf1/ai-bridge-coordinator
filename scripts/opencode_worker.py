@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -45,6 +47,12 @@ def build_parser() -> argparse.ArgumentParser:
         default="",
         help="path to the opencode executable (default: first one on PATH)",
     )
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=0,
+        help="seconds before the opencode process tree is killed (0 = no limit)",
+    )
     return parser
 
 
@@ -62,6 +70,47 @@ def extract_text(stdout: str) -> str:
             if isinstance(text, str) and text.strip():
                 texts.append(text.strip())
     return "\n\n".join(texts)
+
+
+def _non_blank(path: Path) -> bool:
+    try:
+        return path.is_file() and bool(path.read_text(encoding="utf-8", errors="replace").strip())
+    except OSError:
+        return False
+
+
+def _kill_tree(proc: subprocess.Popen) -> None:
+    if sys.platform == "win32":
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, check=False
+        )
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    proc.kill()
+
+
+def _run_logged(cmd: list[str], cwd: Path, log_path: Path, timeout: int) -> int:
+    """Run cmd with output going straight to log_path (no pipe to fill up).
+
+    Returns the exit code, or -9 on timeout after killing the whole process tree.
+    """
+    kwargs: dict = {}
+    if sys.platform != "win32":
+        kwargs["start_new_session"] = True
+    with log_path.open("wb") as log:
+        proc = subprocess.Popen(
+            cmd, cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=log,
+            stderr=subprocess.STDOUT, **kwargs,
+        )
+        try:
+            return proc.wait(timeout=timeout or None)
+        except subprocess.TimeoutExpired:
+            _kill_tree(proc)
+            proc.wait()
+            return -9
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -101,32 +150,21 @@ def main(argv: list[str] | None = None) -> int:
     if args.model:
         cmd[2:2] = ["--model", args.model]
 
+    log_path = work_dir / "opencode.log"
     try:
-        proc = subprocess.run(
-            cmd,
-            cwd=str(work_dir),
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-        )
+        rc = _run_logged(cmd, work_dir, log_path, args.timeout)
     except OSError as exc:
         print(f"failed to start opencode: {exc}", file=sys.stderr)
         return 126
+    if rc == -9:
+        print(f"opencode timed out after {args.timeout}s; see {log_path}", file=sys.stderr)
+        return 124
+    if rc != 0:
+        print(f"opencode exited with status {rc}; see {log_path}", file=sys.stderr)
+        return rc if 0 < rc < 256 else 1
 
-    log_path = work_dir / "opencode.log"
-    log_path.write_text(proc.stdout, encoding="utf-8")
-
-    if proc.returncode != 0:
-        print(
-            f"opencode exited with status {proc.returncode}; see {log_path}",
-            file=sys.stderr,
-        )
-        return proc.returncode or 1
-
-    if not result_path.is_file() or result_path.stat().st_size == 0:
-        report = extract_text(proc.stdout)
+    if not _non_blank(result_path):
+        report = extract_text(log_path.read_text(encoding="utf-8", errors="replace"))
         if not report:
             print(
                 f"opencode returned without producing {result_path}; see {log_path}",
