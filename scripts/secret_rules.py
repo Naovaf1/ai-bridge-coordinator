@@ -1,4 +1,4 @@
-"""Shared detection rules for the AI-Bridge scripts.
+"""Shared detection rules for the AiPASS Bridge scripts.
 
 Single source of truth for secret scanning, unsafe-command (prompt-injection)
 screening and the HUMAN_AUTH_ONLY decision. Both ``scan_secrets.py`` (the public

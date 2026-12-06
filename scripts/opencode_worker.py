@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run one screened AI-Bridge task through the installed OpenCode CLI.
+"""Run one screened AiPASS Bridge task through the installed OpenCode CLI.
 
 The coordinator calls this as::
 
@@ -33,7 +33,7 @@ PROMPT = (
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Run one screened AI-Bridge task through the OpenCode CLI."
+        description="Run one screened AiPASS Bridge task through the OpenCode CLI."
     )
     parser.add_argument("task_file", help="Markdown task file prepared by the coordinator")
     parser.add_argument("outbox_dir", help="directory where the result report is expected")

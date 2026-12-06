@@ -1,6 +1,6 @@
-![AI-Bridge Coordinator — ปกโปรเจกต์](assets/media/facebook-cover-banner.png)
+![AiPASS Bridge Coordinator — ปกโปรเจกต์](assets/media/facebook-cover-banner.png)
 
-# AiPASS Bridge Coordinator (AI-Bridge Coordinator)
+# AiPASS Bridge Coordinator
 
 สะพานเชื่อมระหว่าง **โน้ต Obsidian** กับ **AI ฟรีของภาครัฐ (AiPASS)** และสั่งงาน
 ตัวทำ (builder) บนคอมพิวเตอร์ของคุณแบบอัตโนมัติ — ตั้งแต่จดโน้ต ดึงสถานะ
@@ -23,7 +23,7 @@ Google Drive และไม่มีพาธเครื่องส่วน�
 
 ภาพรวมการไหลของงานทั้งระบบ:
 
-![AI-Bridge ภาพรวมการทำงาน](assets/media/ai-bridge-cartoon-3d.jpg)
+![AiPASS Bridge ภาพรวมการทำงาน](assets/media/ai-bridge-cartoon-3d.jpg)
 
 ## ภาพรวมการทำงาน
 
@@ -82,7 +82,7 @@ Obsidian note ──► inbox ──► คัดกรองความลั�
 
 **พรีวิวการทำงาน — ช่วงกดอนุมัติและยืนยันใบงานจริง (ย่อจากคลิปจริง)**
 
-![AI-Bridge demo preview](assets/media/ai-bridge-demo-preview.gif)
+![AiPASS Bridge demo preview](assets/media/ai-bridge-demo-preview.gif)
 
 ▶️ [ดูคลิปเต็มความชัดสูง (MP4)](assets/media/VID_20261203_060914_879.mp4)
 

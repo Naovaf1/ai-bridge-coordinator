@@ -1,4 +1,4 @@
-"""AI-Bridge Coordinator.
+"""AiPASS Bridge Coordinator.
 
 Bridges an Obsidian note workflow with a government (AiPASS) free-AI inbox:
 
@@ -421,7 +421,7 @@ def main() -> int:
             sys.stdout.reconfigure(encoding="utf-8")
         except Exception:
             pass
-    parser = argparse.ArgumentParser(description="AI-Bridge Coordinator")
+    parser = argparse.ArgumentParser(description="AiPASS Bridge Coordinator")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--selftest", action="store_true")
     group.add_argument("--once", action="store_true")
